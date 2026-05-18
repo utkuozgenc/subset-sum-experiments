@@ -1,0 +1,1775 @@
+
+\documentclass[12pt]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[a4paper,margin=1in]{geometry}
+\usepackage{setspace}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage{hyperref}
+\usepackage{xcolor}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{multirow}
+\usepackage{longtable}
+\usepackage{listings}
+\usepackage{adjustbox}
+\usepackage{tikz}
+\usepackage{pgfplots}
+\usepackage{enumitem}
+
+% ---------------- Color palette for visual figures ----------------
+\definecolor{SubsetBlue}{HTML}{2F80ED}
+\definecolor{SubsetPurple}{HTML}{7B61FF}
+\definecolor{SubsetGreen}{HTML}{27AE60}
+\definecolor{SubsetOrange}{HTML}{F2994A}
+\definecolor{SubsetRed}{HTML}{EB5757}
+\definecolor{SubsetYellow}{HTML}{F2C94C}
+\definecolor{SoftBlue}{HTML}{EAF3FF}
+\definecolor{SoftGreen}{HTML}{EAF8F0}
+\definecolor{SoftOrange}{HTML}{FFF3E6}
+\definecolor{SoftRed}{HTML}{FDECEC}
+\definecolor{SoftPurple}{HTML}{F0EDFF}
+
+
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,shapes.misc,calc,trees}
+\pgfplotsset{compat=1.18}
+\onehalfspacing
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue,
+    citecolor=blue,
+    urlcolor=blue
+}
+
+\lstset{
+    language=Python,
+    basicstyle=\ttfamily\scriptsize,
+    breaklines=true,
+    frame=single,
+    numbers=left,
+    numberstyle=\tiny,
+    captionpos=b,
+    tabsize=4,
+    showstringspaces=false
+}
+
+\newtheorem{theorem}{Theorem}[section]
+
+\title{
+    \textbf{CS301 Project Report}\\
+    \large Subset Sum Problem
+}
+\author{
+    \textbf{Group 147}\\
+    Ahmet Kaan Pi\c{s}kindemir -- 28963 \\
+    Utku \"Ozgen\c{c} -- 32213 \\
+    Bora Uraso\u{g}lu -- 27775
+}
+\date{2025--2026 Spring}
+
+\begin{document}
+
+\maketitle
+\thispagestyle{empty}
+\newpage
+
+\begin{abstract}
+This report studies the Subset Sum problem from both theoretical and experimental perspectives. The project compares an exact brute force algorithm with a modified greedy heuristic algorithm. The brute force algorithm is used as a reference method because it guarantees optimality for small instances. The modified greedy heuristic is used as a scalable polynomial-time approach for larger instances. The report includes formal problem definitions, algorithm descriptions, correctness proofs, time and space complexity analyses, random instance generation, implementation details, performance experiments with 90\% confidence intervals, quality experiments comparing heuristic results with optimal brute force results, and functional testing of the implementation. The experimental results show the expected trade-off between optimality and efficiency: brute force is exact but exponential, while the modified greedy heuristic is fast and scalable but may return suboptimal feasible solutions.
+\end{abstract}
+
+\newpage
+\tableofcontents
+\newpage
+\listoftables
+\newpage
+\listoffigures
+\newpage
+
+% -----------------------------------------------------
+\section{Problem Description}
+
+\begin{table}[H]
+\centering
+\caption{Description of the Subset Sum problem.}
+\label{tab:problem_description}
+\begin{tabular}{p{0.22\textwidth}p{0.68\textwidth}}
+\toprule
+\textbf{Component} & \textbf{Description} \\
+\midrule
+Name & Subset Sum \\
+Input & A finite list of positive integers $S=[a_1,a_2,\ldots,a_n]$ and a non-negative target value $T$. \\
+Decision question & Does there exist a subset $S' \subseteq S$ such that $\sum_{a_i \in S'} a_i = T$? \\
+Optimization objective & Find a subset $S' \subseteq S$ with maximum possible sum without exceeding $T$. \\
+Output & In the decision version, the output is Yes or No. In the optimization version, the output is a subset and its sum. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Overview}
+
+The \textbf{Subset Sum problem} is a classical combinatorial decision and optimization problem. In its basic form, we are given a collection of positive integers and a target value. The main question is whether some of these integers can be selected so that their total sum is exactly equal to the target.
+
+Although the problem is very easy to understand, it becomes computationally difficult when the number of input elements increases. Each input element creates a binary decision: either it is included in the subset or it is not included. Therefore, an input with $n$ elements has $2^n$ possible subsets. An exact brute force algorithm can check all of these subsets, but this becomes inefficient very quickly as $n$ grows.
+
+Subset Sum is important because it is a simple model for many selection problems. In practice, many tasks require selecting a group of items under a limit or matching a target value. Examples include budget allocation, financial reconciliation, workload planning, resource selection, and simplified capacity planning. Subset Sum is also closely related to the 0/1 Knapsack problem, where each item has a weight and a value and the goal is to maximize total value under a capacity limit.
+
+In this project, two algorithmic approaches are studied. The first is a brute force exact algorithm that checks all possible subsets and therefore guarantees the optimal result. The second is a modified greedy heuristic that is much faster but does not always guarantee optimality.
+
+\subsection{Decision Problem}
+
+The decision version of the Subset Sum problem asks a yes-or-no question. Given a list of positive integers
+
+\[
+S=[a_1,a_2,\ldots,a_n]
+\]
+
+and a target value $T$, the problem asks whether there exists a subset $S' \subseteq S$ such that
+
+\[
+\sum_{a_i \in S'} a_i = T.
+\]
+
+For example, let
+
+\[
+S=[2,4,6,9], \quad T=10.
+\]
+
+The answer is Yes because the subset $\{4,6\}$ sums exactly to 10. For the same set with target $T=5$, the answer is No because no subset sums exactly to 5.
+
+\subsection{Optimization Problem}
+
+The optimization version does not only ask whether an exact target can be reached. Instead, it asks for the best feasible subset whose total sum is as large as possible without exceeding the target. Formally, the goal is to find a subset $S' \subseteq S$ maximizing
+
+\[
+\sum_{a_i \in S'} a_i
+\]
+
+subject to the constraint
+
+\[
+\sum_{a_i \in S'} a_i \leq T.
+\]
+
+This version is useful when an exact match may not exist. For instance, if $S=[4,6,9]$ and $T=11$, no subset sums exactly to 11. However, the subset $\{4,6\}$ sums to 10, which is the best value that does not exceed 11. Therefore, the decision answer is No, but the optimization value is 10.
+
+This project mainly works with the optimization version, because it allows us to evaluate the quality of heuristic solutions even when they do not reach the target exactly.
+
+\subsection{Example Illustration}
+
+To better understand the structure of the problem, consider the instance
+
+\[
+S=\{3,5,7\}, \quad T=10.
+\]
+
+Since the set has 3 elements, there are $2^3=8$ possible subsets. Table~\ref{tab:subset_sums} lists all subsets and their sums.
+
+\begin{table}[H]
+\centering
+\caption{All subsets and subset sums for $S=\{3,5,7\}$ and $T=10$.}
+\label{tab:subset_sums}
+\begin{tabular}{cccc}
+\toprule
+\textbf{Subset} & \textbf{Sum} & \textbf{Feasible for $T=10$?} & \textbf{Exact Match?} \\
+\midrule
+$\emptyset$ & 0 & Yes & No \\
+$\{3\}$ & 3 & Yes & No \\
+$\{5\}$ & 5 & Yes & No \\
+$\{7\}$ & 7 & Yes & No \\
+$\{3,5\}$ & 8 & Yes & No \\
+$\{3,7\}$ & 10 & Yes & Yes \\
+$\{5,7\}$ & 12 & No & No \\
+$\{3,5,7\}$ & 15 & No & No \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+width=0.92\textwidth,
+height=6.5cm,
+ybar,
+bar width=11pt,
+ymin=0,
+ymax=16,
+ylabel={Subset sum},
+xlabel={Candidate subset},
+xtick={0,1,2,3,4,5,6,7},
+xticklabels={empty,3,5,7,3+5,3+7,5+7,3+5+7},
+xticklabel style={rotate=35,anchor=east,font=\scriptsize},
+legend style={at={(0.5,1.08)},anchor=south,legend columns=3,font=\scriptsize},
+grid=major,
+]
+\addplot[fill=SubsetBlue!65,draw=SubsetBlue] coordinates {(0,0) (1,3) (2,5) (3,7) (4,8)};
+\addlegendentry{Feasible}
+\addplot[fill=SubsetGreen!80,draw=SubsetGreen] coordinates {(5,10)};
+\addlegendentry{Exact target}
+\addplot[fill=SubsetRed!70,draw=SubsetRed] coordinates {(6,12) (7,15)};
+\addlegendentry{Exceeds target}
+\addplot[SubsetRed,dashed,thick,sharp plot] coordinates {(0,10) (7,10)};
+\end{axis}
+\end{tikzpicture}
+\caption{Subset-sum landscape for $S=\{3,5,7\}$ and $T=10$. The dashed red line marks the target value.}
+\label{fig:subset_sum_landscape}
+\end{figure}
+
+The subset $\{3,7\}$ reaches the target exactly. Therefore, the answer to the decision version is Yes, and the optimal value in the optimization version is also 10.
+
+The same example can be represented as a subset decision tree. Each level of the tree corresponds to a decision about one element. Going left means excluding the element, and going right means including the element. Each root-to-leaf path corresponds to one subset.
+
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+level distance=1.25cm,
+level 1/.style={sibling distance=7.2cm},
+level 2/.style={sibling distance=3.6cm},
+level 3/.style={sibling distance=1.8cm},
+base/.style={draw,rounded corners,align=center,minimum width=1.35cm,font=\small,thick},
+root/.style={base,fill=SoftPurple,draw=SubsetPurple},
+skip/.style={base,fill=SoftBlue,draw=SubsetBlue},
+take/.style={base,fill=SoftOrange,draw=SubsetOrange},
+leafok/.style={base,fill=SoftGreen,draw=SubsetGreen},
+leafexact/.style={base,fill=SubsetGreen!25,draw=SubsetGreen,very thick},
+leafbad/.style={base,fill=SoftRed,draw=SubsetRed},
+edge from parent/.style={draw,-{Latex[length=2mm]},thick}
+]
+\node[root] {Start\\sum=0}
+ child {node[skip] {$-3$\\sum=0}
+   child {node[skip] {$-5$\\sum=0}
+     child {node[leafok] {$-7$\\$\emptyset$:0}}
+     child {node[leafok] {$+7$\\$\{7\}$:7}}
+   }
+   child {node[take] {$+5$\\sum=5}
+     child {node[leafok] {$-7$\\$\{5\}$:5}}
+     child {node[leafbad] {$+7$\\$\{5,7\}$:12}}
+   }
+ }
+ child {node[take] {$+3$\\sum=3}
+   child {node[skip] {$-5$\\sum=3}
+     child {node[leafok] {$-7$\\$\{3\}$:3}}
+     child {node[leafexact] {$+7$\\$\{3,7\}$:10}}
+   }
+   child {node[take] {$+5$\\sum=8}
+     child {node[leafok] {$-7$\\$\{3,5\}$:8}}
+     child {node[leafbad] {$+7$\\$\{3,5,7\}$:15}}
+   }
+ };
+\end{tikzpicture}
+\vspace{0.2cm}
+\begin{tikzpicture}[font=\scriptsize]
+\node[draw=SubsetGreen,fill=SoftGreen,rounded corners] at (0,0) {Feasible};
+\node[draw=SubsetGreen,fill=SubsetGreen!25,rounded corners,very thick] at (2.4,0) {Exact target};
+\node[draw=SubsetRed,fill=SoftRed,rounded corners] at (5.0,0) {Infeasible};
+\end{tikzpicture}
+\caption{Color-coded subset decision tree for $S=\{3,5,7\}$ and $T=10$. Each path is one candidate subset; the exact solution is highlighted in green.}
+\label{fig:subset_tree}
+\end{figure}
+
+The subset tree shows why exact exhaustive search has exponential complexity. For every element, the number of candidate branches doubles. Therefore, the number of leaves is $2^n$.
+
+\subsection{Additional Cases}
+
+Several boundary cases are important for implementation testing.
+
+\textbf{Empty subset case.} If $T=0$, the empty subset $\emptyset$ is a valid exact solution because its sum is 0. For example, for $S=[5,8,12]$ and $T=0$, the answer is Yes in the decision version.
+
+\textbf{All elements larger than target.} If all elements are greater than the target, no non-empty element can be selected. For example, if $S=[12,15,20]$ and $T=10$, the optimal feasible subset is the empty subset with value 0.
+
+\textbf{Duplicate values.} If $S=[2,2,3,7]$ and $T=4$, the two values equal to 2 should be treated as two different input elements. The subset using both 2s reaches the target. Therefore, the implementation must treat the input as a list or multiset, not as a mathematical set with unique values only.
+
+\subsection{Real World Applications}
+
+The Subset Sum problem can model many practical selection tasks.
+
+\subsubsection{Budget Allocation}
+
+A department may have a fixed budget and a list of possible expenses. The objective may be to select a subset of items whose total cost uses the budget as efficiently as possible without exceeding it. This corresponds to the optimization version of Subset Sum.
+
+\subsubsection{Financial Reconciliation}
+
+In financial reconciliation, a total invoice or transaction amount may need to be matched with several smaller payments. Given a target amount and a list of payments, the task is to determine which subset of payments sums to the target.
+
+\subsubsection{Resource Selection}
+
+Computing resources such as storage, memory, or processing time are often limited. If each task has a resource requirement, selecting tasks that fit within a fixed capacity can be represented as a subset selection problem.
+
+\subsubsection{Scheduling and Workload Planning}
+
+If a time slot has a fixed duration and several tasks have different durations, a simplified scheduling goal is to select tasks whose total duration fits the available time as closely as possible.
+
+\subsubsection{Cryptography}
+
+Subset Sum is historically related to knapsack-based cryptographic systems. These systems used the computational difficulty of subset-sum-like problems as part of their design. Many early systems were later broken, but the connection remains theoretically important.
+
+\subsection{Hardness of the Problem}
+
+\begin{theorem}
+The decision version of the Subset Sum problem is NP-complete.
+\end{theorem}
+
+\begin{proof}
+First, Subset Sum belongs to NP. If a candidate subset is given as a certificate, we can verify it by summing the selected elements and checking whether the sum is equal to $T$. This verification requires $O(n)$ time.
+
+Second, Subset Sum is NP-hard by classical NP-completeness results. Karp's work on reducibility among combinatorial problems established the NP-completeness of many fundamental problems, and Subset Sum is one of the standard problems in this family of subset selection and knapsack-related problems \cite{karp1972,gareyjohnson1979}. Since Subset Sum is both in NP and NP-hard, the decision version is NP-complete.
+\end{proof}
+
+\begin{theorem}
+The optimization version of the Subset Sum problem is NP-hard.
+\end{theorem}
+
+\begin{proof}
+Assume that there exists a polynomial-time algorithm that solves the optimization version exactly. Given a decision instance $(S,T)$, we could run this exact optimization algorithm and obtain the best feasible value $V$. If $V=T$, then there exists a subset whose sum is exactly $T$, so the decision answer is Yes. If $V<T$, then no subset reaches the target exactly, so the decision answer is No. Therefore, a polynomial-time exact optimization algorithm would imply a polynomial-time algorithm for the NP-complete decision version. Hence, the optimization version is NP-hard.
+\end{proof}
+
+% -----------------------------------------------------
+\section{Algorithm Description}
+
+\subsection{Brute Force Algorithm}
+
+\subsubsection{Overview}
+
+The brute force algorithm is an exact exhaustive search algorithm. It examines every possible subset of the input list. For each subset, it computes the sum of selected values. If the sum does not exceed the target and is greater than the best sum found so far, the algorithm updates its best solution.
+
+This algorithm is guaranteed to find an optimal solution because it does not ignore any candidate subset. However, it is not efficient because the number of possible subsets is $2^n$. In this project, brute force is used mainly as a reference algorithm for small instances. It provides exact optimal values that can be used to measure the quality of the heuristic algorithm.
+
+\subsubsection{Pseudocode}
+
+\begin{algorithm}[H]
+\caption{BruteForceSubsetSum}
+\label{alg:bruteforce}
+\begin{algorithmic}[1]
+\Procedure{BruteForceSubsetSum}{$S,T$}
+    \State $best\_subset \gets \emptyset$
+    \State $best\_sum \gets 0$
+    \For{each subset $X$ of $S$}
+        \State $current\_sum \gets \sum_{x \in X}x$
+        \If{$current\_sum \leq T$ and $current\_sum > best\_sum$}
+            \State $best\_subset \gets X$
+            \State $best\_sum \gets current\_sum$
+        \EndIf
+        \If{$best\_sum = T$}
+            \State \Return $best\_subset,best\_sum$
+        \EndIf
+    \EndFor
+    \State \Return $best\_subset,best\_sum$
+\EndProcedure
+\end{algorithmic}
+\end{algorithm}
+
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+node distance=1.22cm,
+box/.style={rectangle,draw=SubsetBlue,fill=SoftBlue,rounded corners,align=center,minimum width=4.35cm,minimum height=0.78cm,thick},
+calcbox/.style={rectangle,draw=SubsetPurple,fill=SoftPurple,rounded corners,align=center,minimum width=4.35cm,minimum height=0.78cm,thick},
+updatebox/.style={rectangle,draw=SubsetGreen,fill=SoftGreen,rounded corners,align=center,minimum width=4.35cm,minimum height=0.78cm,thick},
+returnbox/.style={rectangle,draw=SubsetOrange,fill=SoftOrange,rounded corners,align=center,minimum width=4.35cm,minimum height=0.78cm,thick},
+decision/.style={diamond,draw=SubsetRed,fill=SoftRed,align=center,aspect=2,inner sep=1pt,thick},
+arrow/.style={-{Latex[length=2mm]},thick,draw=SubsetBlue}
+]
+\node[box] (start) {Start with input $S,T$};
+\node[box,below=of start] (generate) {Generate candidate subset};
+\node[calcbox,below=of generate] (sum) {Compute subset sum};
+\node[decision,below=of sum] (feasible) {Feasible and\\better?};
+\node[updatebox,right=3.0cm of feasible] (update) {Update best solution};
+\node[decision,below=of feasible] (more) {More subsets?};
+\node[returnbox,below=of more] (return) {Return optimal subset};
+\draw[arrow] (start) -- (generate);
+\draw[arrow] (generate) -- (sum);
+\draw[arrow] (sum) -- (feasible);
+\draw[arrow] (feasible) -- node[above,font=\scriptsize] {Yes} (update);
+\draw[arrow] (update) |- (more);
+\draw[arrow] (feasible) -- node[left,font=\scriptsize] {No} (more);
+\draw[arrow] (more) -- node[left,font=\scriptsize] {No} (return);
+\draw[arrow] (more.west) -- ++(-2,0) |- node[left,font=\scriptsize] {Yes} (generate.west);
+\end{tikzpicture}
+\caption{Color-coded flowchart of the brute force algorithm. Blue boxes show enumeration, purple shows computation, green shows improvement, and orange shows output.}
+\label{fig:bruteforce_flow}
+\end{figure}
+
+\subsection{Heuristic Algorithm}
+
+\subsubsection{Overview}
+
+The heuristic algorithm used in this project is a \textbf{Modified Greedy Subset Sum} algorithm. The algorithm first sorts the elements in decreasing order. It then scans the sorted list and adds an element if adding it does not make the current sum exceed the target.
+
+A pure greedy approach may fail badly in some cases because it commits early to large elements. To reduce this weakness, the modified version also finds the largest single feasible element and compares it with the greedy subset. The algorithm returns whichever of these two candidate solutions has the larger sum.
+
+The algorithm is not guaranteed to find the optimal solution, but it always returns a feasible subset. Its running time is dominated by sorting, so it is efficient for large inputs.
+
+\subsubsection{Pseudocode}
+
+\begin{algorithm}[H]
+\caption{ModifiedGreedySubsetSum}
+\label{alg:modifiedgreedy}
+\begin{algorithmic}[1]
+\Procedure{ModifiedGreedySubsetSum}{$S,T$}
+    \State Remove elements greater than $T$
+    \State Sort remaining elements in decreasing order
+    \State $greedy\_subset \gets \emptyset$
+    \State $greedy\_sum \gets 0$
+    \For{each element $x$ in sorted list}
+        \If{$greedy\_sum+x \leq T$}
+            \State Add $x$ to $greedy\_subset$
+            \State $greedy\_sum \gets greedy\_sum+x$
+        \EndIf
+    \EndFor
+    \State $single\_subset \gets$ largest single element not exceeding $T$
+    \If{$sum(single\_subset)>greedy\_sum$}
+        \State \Return $single\_subset,sum(single\_subset)$
+    \Else
+        \State \Return $greedy\_subset,greedy\_sum$
+    \EndIf
+\EndProcedure
+\end{algorithmic}
+\end{algorithm}
+
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+node distance=0.82cm,
+input/.style={rectangle,draw=SubsetPurple,fill=SoftPurple,rounded corners,align=center,minimum width=9.2cm,minimum height=0.7cm,thick},
+take/.style={rectangle,draw=SubsetGreen,fill=SoftGreen,rounded corners,align=center,minimum width=9.2cm,minimum height=0.7cm,thick},
+skip/.style={rectangle,draw=SubsetRed,fill=SoftRed,rounded corners,align=center,minimum width=9.2cm,minimum height=0.7cm,thick},
+output/.style={rectangle,draw=SubsetOrange,fill=SoftOrange,rounded corners,align=center,minimum width=9.2cm,minimum height=0.7cm,thick},
+arrow/.style={-{Latex[length=2mm]},thick,draw=SubsetBlue}
+]
+\node[input] (s1) {Input: $S=[12,10,8,7,5]$, $T=17$};
+\node[input,below=of s1] (s2) {Sorted decreasing list: $[12,10,8,7,5]$};
+\node[take,below=of s2] (s3) {Take 12: current sum $=12$};
+\node[skip,below=of s3] (s4) {Skip 10 and 8 because they exceed remaining capacity};
+\node[skip,below=of s4] (s5) {Skip 7 because $12+7>17$};
+\node[take,below=of s5] (s6) {Take 5: current sum $=17$};
+\node[output,below=of s6] (s7) {Greedy subset $=\{12,5\}$, value $=17$};
+\draw[arrow] (s1) -- (s2);
+\draw[arrow] (s2) -- (s3);
+\draw[arrow] (s3) -- (s4);
+\draw[arrow] (s4) -- (s5);
+\draw[arrow] (s5) -- (s6);
+\draw[arrow] (s6) -- (s7);
+\end{tikzpicture}
+\caption{Color-coded step-by-step example of the modified greedy heuristic. Green boxes show selected items; red boxes show skipped items.}
+\label{fig:greedy_steps}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\caption{Comparison of the two algorithms used in the project.}
+\label{tab:algorithm_comparison}
+\begin{tabular}{lll}
+\toprule
+\textbf{Property} & \textbf{Brute Force} & \textbf{Modified Greedy Heuristic} \\
+\midrule
+Type & Exact & Heuristic / approximation \\
+Guarantees optimality & Yes & No \\
+Always feasible & Yes & Yes \\
+Main idea & Try every subset & Sort and select fitting items \\
+Practical scale & Small instances & Large instances \\
+Role in project & Ground truth & Performance and quality analysis \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+node distance=1.0cm,
+exact/.style={rectangle,draw=SubsetGreen,fill=SoftGreen,rounded corners,align=center,minimum width=5.0cm,minimum height=1.0cm,thick},
+heur/.style={rectangle,draw=SubsetOrange,fill=SoftOrange,rounded corners,align=center,minimum width=5.0cm,minimum height=1.0cm,thick},
+trade/.style={rectangle,draw=SubsetPurple,fill=SoftPurple,rounded corners,align=center,minimum width=11.0cm,minimum height=0.9cm,thick},
+arrow/.style={-{Latex[length=2mm]},thick,draw=SubsetBlue}
+]
+\node[exact] (bf) {Brute Force\\Exact optimum\\$\Theta(n2^n)$};
+\node[heur,right=1.2cm of bf] (gr) {Modified Greedy\\Fast feasible solution\\$\Theta(n\log n)$};
+\node[trade,below=1.2cm of $(bf)!0.5!(gr)$] (tr) {Project trade-off: exactness for small inputs vs. scalability for large inputs};
+\draw[arrow] (bf) -- (tr);
+\draw[arrow] (gr) -- (tr);
+\end{tikzpicture}
+\caption{Visual summary of the algorithmic trade-off studied in the project.}
+\label{fig:algorithm_tradeoff}
+\end{figure}
+
+% -----------------------------------------------------
+\section{Algorithm Analysis}
+
+\subsection{Brute Force Algorithm}
+
+\subsubsection{Correctness Analysis}
+
+\begin{theorem}
+The BruteForceSubsetSum algorithm returns an optimal feasible subset for the optimization version of Subset Sum.
+\end{theorem}
+
+\begin{proof}
+Let $S=[a_1,a_2,\ldots,a_n]$ and target $T$ be given. A feasible subset is any subset whose sum is at most $T$. The brute force algorithm enumerates all subsets of $S$. Therefore, every feasible subset is considered by the algorithm.
+
+The algorithm stores the best feasible subset found so far. Whenever it finds a feasible subset with a larger sum, it updates the best solution. Let $O$ be an optimal feasible subset. Since the algorithm checks every subset, it checks $O$ as well. When $O$ is examined, its value is compared with the current best value. After all subsets have been considered, no feasible subset with larger value can remain unexamined. Therefore, the returned subset is optimal.
+
+If the algorithm finds a subset whose sum is exactly $T$, it may stop early because no feasible value can be greater than $T$. Hence, an exact match is always optimal.
+\end{proof}
+
+\subsubsection{Time Complexity}
+
+Each of the $n$ input elements can either be selected or not selected. Therefore, there are $2^n$ subsets. For each subset, computing the sum may require inspecting up to $n$ elements. Thus, the worst-case time complexity is
+
+\[
+\Theta(n2^n).
+\]
+
+This is exponential, so brute force becomes infeasible for large $n$.
+
+\subsubsection{Space Complexity}
+
+The implementation generates candidate subsets one at a time and does not store the entire power set. It stores the current subset and the best subset found so far. Each can contain at most $n$ elements. Therefore, the auxiliary space complexity is
+
+\[
+\Theta(n).
+\]
+
+If all subsets were stored explicitly, the space complexity would be $\Theta(n2^n)$, but this is not used.
+
+\subsection{Heuristic Algorithm}
+
+\subsubsection{Correctness Analysis}
+
+\begin{theorem}
+The ModifiedGreedySubsetSum algorithm always returns a feasible subset.
+\end{theorem}
+
+\begin{proof}
+The algorithm only adds an element $x$ to the greedy subset when the condition
+
+\[
+greedy\_sum+x \leq T
+\]
+
+is satisfied. Therefore, after every insertion, the selected sum remains at most $T$. The best single-element solution is also feasible because it is chosen only from elements not exceeding $T$. Since the algorithm returns either the greedy subset or the best single-element subset, the returned subset is feasible.
+\end{proof}
+
+\subsubsection{Approximation Ratio Analysis}
+
+\begin{theorem}
+The ModifiedGreedySubsetSum algorithm is a $\frac{1}{2}$-approximation algorithm for the optimization version of Subset Sum.
+\end{theorem}
+
+\begin{proof}
+Let $OPT$ be the value of an optimal feasible solution. Since every feasible solution has sum at most $T$,
+
+\[
+OPT \leq T.
+\]
+
+Let $G$ be the value of the greedy subset and let $M$ be the value of the largest single feasible element. The algorithm returns
+
+\[
+A=\max(G,M).
+\]
+
+If the greedy scan selects all feasible elements, then the greedy solution is optimal. Otherwise, let $x$ be the first feasible element skipped by the greedy scan, and let $g$ be the greedy sum just before $x$ is considered. The element is skipped because
+
+\[
+g+x>T.
+\]
+
+Since $OPT \leq T$, it follows that
+
+\[
+g+x>OPT.
+\]
+
+The final greedy value $G$ is at least $g$, and the largest single element $M$ is at least $x$. Therefore,
+
+\[
+A=\max(G,M)\geq \max(g,x).
+\]
+
+For non-negative $g$ and $x$,
+
+\[
+\max(g,x)\geq \frac{g+x}{2}.
+\]
+
+Thus,
+
+\[
+A\geq \frac{g+x}{2}>\frac{OPT}{2}.
+\]
+
+Therefore, the algorithm returns a value at least half of the optimal value.
+\end{proof}
+
+\subsubsection{Time Complexity}
+
+The algorithm filters feasible elements in $\Theta(n)$ time, sorts them in $\Theta(n\log n)$ time, scans the sorted list in $\Theta(n)$ time, and finds the best single item in $\Theta(n)$ time. The dominant term is sorting. Therefore, the total worst-case time complexity is
+
+\[
+\Theta(n\log n).
+\]
+
+\subsubsection{Space Complexity}
+
+The algorithm stores a sorted list of feasible items and the selected subset. In the worst case, both can contain $n$ elements. Therefore, the auxiliary space complexity is
+
+\[
+\Theta(n).
+\]
+
+\begin{table}[H]
+\centering
+\caption{Theoretical complexity comparison.}
+\label{tab:complexity_summary}
+\begin{tabular}{lll}
+\toprule
+\textbf{Property} & \textbf{Brute Force} & \textbf{Modified Greedy} \\
+\midrule
+Optimality & Exact & Not guaranteed \\
+Feasibility & Guaranteed & Guaranteed \\
+Approximation guarantee & Optimal & $\frac{1}{2}$-approximation \\
+Time complexity & $\Theta(n2^n)$ & $\Theta(n\log n)$ \\
+Auxiliary space & $\Theta(n)$ & $\Theta(n)$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[H]
+\centering
+\caption{Growth of candidate search size for brute force compared with $n\log_2 n$.}
+\label{tab:growth_table}
+\begin{tabular}{rrrr}
+\toprule
+$n$ & $2^n$ & $n2^n$ & $n\log_2 n$ \\
+\midrule
+5 & 32 & 160 & 11.61 \\
+10 & 1,024 & 10,240 & 33.22 \\
+15 & 32,768 & 491,520 & 58.60 \\
+20 & 1,048,576 & 20,971,520 & 86.44 \\
+25 & 33,554,432 & 838,860,800 & 116.10 \\
+30 & 1,073,741,824 & 32,212,254,720 & 147.21 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+\begin{semilogyaxis}[
+width=0.85\textwidth,
+height=7cm,
+xlabel={$n$},
+ylabel={Growth value (log scale)},
+legend pos=north west,
+grid=major
+]
+\addplot+[mark=o] coordinates {(5,160) (10,10240) (15,491520) (20,20971520) (25,838860800) (30,32212254720)};
+\addlegendentry{$n2^n$}
+\addplot+[mark=square,thick,SubsetOrange,dashed] coordinates {(5,11.61) (10,33.22) (15,58.60) (20,86.44) (25,116.10) (30,147.21)};
+\addlegendentry{$n\log_2 n$}
+\end{semilogyaxis}
+\end{tikzpicture}
+\caption{Theoretical growth comparison between brute force and modified greedy.}
+\label{fig:complexity_growth}
+\end{figure}
+
+% -----------------------------------------------------
+\section{Sample Generation}
+
+\subsection{Explanation}
+
+The experiments require many Subset Sum instances with different input sizes. A parametric random instance generator was therefore implemented. A generated instance consists of a list $S$ and a target $T$.
+
+The generator uses the following parameters:
+
+\begin{itemize}
+    \item $n$: number of elements,
+    \item $min\_value$: minimum possible element value,
+    \item $max\_value$: maximum possible element value,
+    \item $target\_ratio$: target as a fraction of the total input sum,
+    \item $seed$: random seed for reproducibility.
+\end{itemize}
+
+The target is computed as
+
+\[
+T=\lfloor target\_ratio \times \sum_{i=1}^n a_i \rfloor.
+\]
+
+This makes the target proportional to the generated instance. A fixed target would be unsuitable across many input sizes because small and large instances would have very different scales.
+
+\subsection{Generator Types}
+
+Two generator types were used. The first is a general random generator. It produces fully random instances and is used in performance and quality experiments. The second is a guaranteed-solution generator. It first creates a hidden subset and then sets the target equal to the sum of that hidden subset. This is useful for functional testing because an exact solution is known in advance.
+
+\subsection{Pseudocode}
+
+\begin{algorithm}[H]
+\caption{GenerateRandomSubsetSumInstance}
+\begin{algorithmic}[1]
+\Procedure{GenerateRandomSubsetSumInstance}{$n,min,max,target\_ratio,seed$}
+    \If{$seed$ is not None}
+        \State Set random seed to $seed$
+    \EndIf
+    \State $S \gets$ empty list
+    \For{$i=1$ to $n$}
+        \State Append random integer in $[min,max]$ to $S$
+    \EndFor
+    \State $total \gets \sum_{x\in S}x$
+    \State $T \gets \lfloor target\_ratio \times total \rfloor$
+    \State \Return $S,T$
+\EndProcedure
+\end{algorithmic}
+\end{algorithm}
+
+\begin{algorithm}[H]
+\caption{GenerateGuaranteedSubsetSumInstance}
+\begin{algorithmic}[1]
+\Procedure{GenerateGuaranteedSubsetSumInstance}{$n,min,max,hidden\_size,seed$}
+    \State Generate $hidden\_size$ random values
+    \State $hidden\_subset \gets$ these values
+    \State $T \gets \sum_{x \in hidden\_subset}x$
+    \State Add random values until the list has size $n$
+    \State Shuffle the list
+    \State \Return $S,T,hidden\_subset$
+\EndProcedure
+\end{algorithmic}
+\end{algorithm}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+node distance=1.0cm,
+box/.style={rectangle,draw,rounded corners,align=center,minimum width=4.1cm,minimum height=0.8cm},
+arrow/.style={-{Latex[length=2mm]},thick}
+]
+\node[box] (p) {Input parameters\\$n,min,max,ratio,seed$};
+\node[box,right=of p] (list) {Generate random list $S$};
+\node[box,right=of list] (sum) {Compute total sum};
+\node[box,below=of sum] (target) {Set $T=\lfloor ratio\cdot total\rfloor$};
+\node[box,left=of target] (return) {Return $(S,T)$};
+\draw[arrow] (p) -- (list);
+\draw[arrow] (list) -- (sum);
+\draw[arrow] (sum) -- (target);
+\draw[arrow] (target) -- (return);
+\end{tikzpicture}
+\caption{Random instance generation pipeline.}
+\label{fig:generation_pipeline}
+\end{figure}
+
+\subsection{Example Generated Instances}
+
+\begin{table}[H]
+\centering
+\caption{Example generated instances from the random generator.}
+\label{tab:generated_instances}
+\begin{tabular}{rrrp{0.42\textwidth}}
+\toprule
+Instance & $n$ & Target $T$ & Generated list $S$ \\
+\midrule
+1 & 5 & 60 & $[4, 49, 49, 13, 6]$ \\
+2 & 6 & 67 & $[34, 39, 27, 15, 10, 9]$ \\
+3 & 8 & 124 & $[32, 36, 24, 15, 47, 30, 29, 35]$ \\
+4 & 10 & 165 & $[27, 7, 47, 40, 35, 45, 43, 33, 41, 13]$ \\
+5 & 12 & 181 & $[31, 26, 35, 27, 37, 41, 20, 23, 36, 43, 12, 32]$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Use of the Generator in Experiments}
+
+The generator is used in four parts of the project. First, it is used in initial testing to check that both algorithms run correctly. Second, it is used in performance testing to evaluate the heuristic algorithm on large instances. Third, it is used in quality testing, where brute force provides the optimal value for small instances. Finally, it is used in randomized functional testing to check implementation validity across many cases.
+
+% -----------------------------------------------------
+\section{Algorithm Implementations}
+
+\subsection{Implementation Design}
+
+The implementation represents selected elements by their indices. This is important because duplicate values can appear in the input list. For example, if $S=[2,2,3]$, the two values equal to 2 are different items. Returning indices avoids ambiguity.
+
+Each algorithm returns selected indices, selected values, the selected sum, whether the exact target was reached, and the elapsed running time. The validation function checks whether selected indices are valid, whether an index appears more than once, and whether the selected sum exceeds the target.
+
+\subsection{Python Implementation}
+
+\begin{lstlisting}[caption={Core Python implementation used in the project.},label={lst:core_code}]
+import random
+import time
+from typing import List, Tuple, Dict, Any
+
+def generate_random_instance(n: int, min_value: int = 1,
+                             max_value: int = 100,
+                             target_ratio: float = 0.5,
+                             seed: int | None = None) -> Tuple[List[int], int]:
+    if n < 0:
+        raise ValueError("n must be non-negative.")
+    if min_value <= 0 or max_value <= 0:
+        raise ValueError("Values must be positive.")
+    if min_value > max_value:
+        raise ValueError("min_value cannot be greater than max_value.")
+    if not (0 <= target_ratio <= 1):
+        raise ValueError("target_ratio must be between 0 and 1.")
+
+    rng = random.Random(seed)
+    S = [rng.randint(min_value, max_value) for _ in range(n)]
+    T = int(sum(S) * target_ratio)
+    return S, T
+
+def generate_guaranteed_instance(n: int, min_value: int = 1,
+                                  max_value: int = 100,
+                                  hidden_size: int = 3,
+                                  seed: int | None = None):
+    rng = random.Random(seed)
+    hidden_subset = [rng.randint(min_value, max_value)
+                     for _ in range(hidden_size)]
+    T = sum(hidden_subset)
+    S = hidden_subset.copy()
+
+    while len(S) < n:
+        S.append(rng.randint(min_value, max_value))
+
+    rng.shuffle(S)
+    return S, T, hidden_subset
+
+def brute_force_subset_sum(S: List[int], T: int) -> Dict[str, Any]:
+    if T < 0:
+        raise ValueError("Target must be non-negative.")
+
+    start_time = time.perf_counter()
+    n = len(S)
+    best_sum = 0
+    best_indices = []
+    exact_found = (T == 0)
+
+    for mask in range(1 << n):
+        current_sum = 0
+        current_indices = []
+
+        for i in range(n):
+            if mask & (1 << i):
+                current_sum += S[i]
+                current_indices.append(i)
+
+                if current_sum > T:
+                    break
+
+        if current_sum <= T and current_sum > best_sum:
+            best_sum = current_sum
+            best_indices = current_indices
+
+            if best_sum == T:
+                exact_found = True
+                break
+
+    elapsed_time = time.perf_counter() - start_time
+    selected_values = [S[i] for i in best_indices]
+
+    return {
+        "algorithm": "Brute Force",
+        "selected_indices": best_indices,
+        "selected_values": selected_values,
+        "best_sum": best_sum,
+        "target": T,
+        "exact_found": exact_found,
+        "elapsed_time": elapsed_time
+    }
+
+def modified_greedy_subset_sum(S: List[int], T: int) -> Dict[str, Any]:
+    if T < 0:
+        raise ValueError("Target must be non-negative.")
+
+    start_time = time.perf_counter()
+
+    indexed_items = list(enumerate(S))
+    feasible_items = [(idx, value) for idx, value in indexed_items
+                      if value <= T]
+    feasible_items.sort(key=lambda item: item[1], reverse=True)
+
+    greedy_sum = 0
+    greedy_indices = []
+
+    for idx, value in feasible_items:
+        if greedy_sum + value <= T:
+            greedy_sum += value
+            greedy_indices.append(idx)
+
+    best_single_sum = 0
+    best_single_indices = []
+    for idx, value in feasible_items:
+        if value > best_single_sum:
+            best_single_sum = value
+            best_single_indices = [idx]
+
+    if best_single_sum > greedy_sum:
+        selected_indices = best_single_indices
+        selected_sum = best_single_sum
+    else:
+        selected_indices = greedy_indices
+        selected_sum = greedy_sum
+
+    elapsed_time = time.perf_counter() - start_time
+    selected_values = [S[i] for i in selected_indices]
+
+    return {
+        "algorithm": "Modified Greedy",
+        "selected_indices": selected_indices,
+        "selected_values": selected_values,
+        "best_sum": selected_sum,
+        "target": T,
+        "exact_found": selected_sum == T,
+        "elapsed_time": elapsed_time
+    }
+
+def validate_solution(S: List[int], T: int,
+                      selected_indices: List[int]) -> Dict[str, Any]:
+    n = len(S)
+    indices_are_valid = all(isinstance(i, int) and 0 <= i < n
+                            for i in selected_indices)
+    no_duplicates = len(selected_indices) == len(set(selected_indices))
+
+    if indices_are_valid:
+        selected_sum = sum(S[i] for i in selected_indices)
+    else:
+        selected_sum = None
+
+    does_not_exceed_target = (
+        selected_sum is not None and selected_sum <= T
+    )
+
+    is_valid = (
+        indices_are_valid and no_duplicates and does_not_exceed_target
+    )
+
+    return {
+        "is_valid": is_valid,
+        "indices_are_valid": indices_are_valid,
+        "no_duplicates": no_duplicates,
+        "selected_sum": selected_sum,
+        "does_not_exceed_target": does_not_exceed_target
+    }
+\end{lstlisting}
+
+\subsection{Initial Test of the Algorithms}
+
+Before running the main experiments, both algorithms were tested on 20 generated instances. The brute force algorithm was used on these instances because their sizes were small enough for exact computation. Both algorithms returned valid solutions in all initial tests.
+
+\begin{table}[H]
+\centering
+\caption{Initial test results for brute force and modified greedy.}
+\label{tab:initial_tests}
+\resizebox{\textwidth}{!}{
+\begin{tabular}{rrrrrrllll}
+\toprule
+Test & $n$ & Target & OPT & Heuristic & Ratio & BF valid & H valid & BF time & H time \\
+\midrule
+1 & 4 & 114 & 95 & 95 & 1.0000 & True & True & 0.000014 & 0.000024 \\
+2 & 5 & 61 & 61 & 59 & 0.9672 & True & True & 0.000027 & 0.000008 \\
+3 & 6 & 125 & 124 & 114 & 0.9194 & True & True & 0.000056 & 0.000006 \\
+4 & 7 & 241 & 238 & 238 & 1.0000 & True & True & 0.000115 & 0.000005 \\
+5 & 8 & 207 & 207 & 204 & 0.9855 & True & True & 0.000046 & 0.000004 \\
+6 & 9 & 241 & 241 & 241 & 1.0000 & True & True & 0.000151 & 0.000004 \\
+7 & 10 & 216 & 216 & 215 & 0.9954 & True & True & 0.000520 & 0.000004 \\
+8 & 11 & 378 & 378 & 375 & 0.9921 & True & True & 0.000854 & 0.000009 \\
+9 & 12 & 322 & 322 & 322 & 1.0000 & True & True & 0.000885 & 0.000010 \\
+10 & 13 & 206 & 206 & 205 & 0.9951 & True & True & 0.000270 & 0.000006 \\
+11 & 14 & 372 & 372 & 367 & 0.9866 & True & True & 0.000650 & 0.000009 \\
+12 & 15 & 378 & 378 & 378 & 1.0000 & True & True & 0.001373 & 0.000010 \\
+13 & 16 & 427 & 427 & 427 & 1.0000 & True & True & 0.001675 & 0.000010 \\
+14 & 17 & 504 & 504 & 499 & 0.9901 & True & True & 0.001900 & 0.000017 \\
+15 & 18 & 442 & 442 & 440 & 0.9955 & True & True & 0.003224 & 0.000012 \\
+16 & 6 & 185 & 178 & 178 & 1.0000 & True & True & 0.000045 & 0.000004 \\
+17 & 8 & 215 & 214 & 212 & 0.9907 & True & True & 0.000353 & 0.000010 \\
+18 & 10 & 214 & 214 & 212 & 0.9907 & True & True & 0.000228 & 0.000005 \\
+19 & 12 & 309 & 309 & 308 & 0.9968 & True & True & 0.000166 & 0.000016 \\
+20 & 14 & 389 & 389 & 384 & 0.9871 & True & True & 0.001997 & 0.000012 \\
+\bottomrule
+\end{tabular}
+}
+\end{table}
+
+\subsection{Planned Code Files}
+
+\begin{table}[H]
+\centering
+\caption{Project file organization.}
+\label{tab:code_files}
+\begin{tabular}{ll}
+\toprule
+\textbf{File name} & \textbf{Purpose} \\
+\midrule
+\texttt{subset\_sum\_algorithms.py} & Algorithm, generator, and validation functions \\
+\texttt{run\_experiments.py} & Initial, performance, quality, and functional experiments \\
+\texttt{main.py} & Interactive single-instance demo for both algorithms \\
+\texttt{CS301\_Project\_Group\_147.ipynb} & Notebook containing all code and outputs \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% -----------------------------------------------------
+\section{Experimental Analysis of the Performance}
+
+\subsection{Experimental Setup}
+
+The performance analysis evaluates the running time of the modified greedy heuristic. The brute force algorithm is not tested on large instances because its exponential complexity makes it impractical.
+
+The input sizes used were
+
+\[
+n \in \{10,50,100,250,500,1000,2500,5000,10000,25000,50000,100000\}.
+\]
+
+For each input size, 30 independent random instances were generated. Values were chosen uniformly between 1 and 10,000. The target ratio was 0.5. The reported running time for each measurement is the average time over a small number of repeated inner executions for that same instance. This reduces timer noise, especially for very small instances. The instance generation time was not included.
+
+\subsection{Confidence Interval Calculation}
+
+For each input size, let $a=\bar{x}$ be the sample mean of the measured running times, $s$ be the sample standard deviation, and $R$ be the number of repetitions. The standard error is
+
+\[
+SE=\frac{s}{\sqrt{R}}.
+\]
+
+For a 90\% confidence interval, the margin of error is
+
+\[
+b=t_{\alpha/2,R-1}\cdot SE.
+\]
+
+Thus, the confidence interval is
+
+\[
+[a-b,a+b].
+\]
+
+Following the project requirement, the interval is considered narrow enough if
+
+\[
+\frac{b}{a}<0.1.
+\]
+
+\subsection{Performance Results}
+
+\begin{table}[H]
+\centering
+\caption{Performance summary of the modified greedy heuristic with 90\% confidence intervals.}
+\label{tab:performance_summary}
+\resizebox{\textwidth}{!}{
+\begin{tabular}{rrrrrrrr}
+\toprule
+$n$ & Runs & Mean time & Std. dev. & CI lower & CI upper & $b/a$ & Narrow? \\
+\midrule
+10 & 30 & 0.000006 & 0.000001 & 0.000005 & 0.000006 & 0.0588 & Yes \\
+50 & 30 & 0.000019 & 0.000002 & 0.000018 & 0.000019 & 0.0267 & Yes \\
+100 & 30 & 0.000037 & 0.000003 & 0.000036 & 0.000038 & 0.0282 & Yes \\
+250 & 30 & 0.000104 & 0.000020 & 0.000098 & 0.000110 & 0.0610 & Yes \\
+500 & 30 & 0.000260 & 0.000016 & 0.000255 & 0.000264 & 0.0185 & Yes \\
+1000 & 30 & 0.000567 & 0.000051 & 0.000551 & 0.000583 & 0.0282 & Yes \\
+2500 & 30 & 0.001563 & 0.000054 & 0.001546 & 0.001580 & 0.0108 & Yes \\
+5000 & 30 & 0.003702 & 0.000180 & 0.003646 & 0.003758 & 0.0151 & Yes \\
+10000 & 30 & 0.007889 & 0.000698 & 0.007672 & 0.008105 & 0.0275 & Yes \\
+25000 & 30 & 0.021807 & 0.003215 & 0.020810 & 0.022805 & 0.0457 & Yes \\
+50000 & 30 & 0.055911 & 0.006218 & 0.053982 & 0.057840 & 0.0345 & Yes \\
+100000 & 30 & 0.160134 & 0.011912 & 0.156439 & 0.163829 & 0.0231 & Yes \\
+\bottomrule
+\end{tabular}
+}
+\end{table}
+
+All 12 tested input sizes satisfied $b/a<0.1$. This means that the confidence intervals are narrow enough according to the project requirement.
+
+\subsection{Visualization of Running Time}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+width=0.85\textwidth,
+height=7cm,
+xlabel={Input size $n$},
+ylabel={Mean running time (seconds)},
+grid=major
+]
+\addplot+[mark=o,thick,SubsetBlue] coordinates {
+(10,0.00000580)
+(50,0.00001876)
+(100,0.00003701)
+(250,0.00010413)
+(500,0.00025951)
+(1000,0.00056701)
+(2500,0.00156268)
+(5000,0.00370226)
+(10000,0.00788878)
+(25000,0.02180710)
+(50000,0.05591063)
+(100000,0.16013410)
+};
+\end{axis}
+\end{tikzpicture}
+\caption{Mean running time of the modified greedy heuristic.}
+\label{fig:heuristic_mean_runtime}
+\end{figure}
+
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+\begin{semilogyaxis}[
+width=0.88\textwidth,
+height=7cm,
+xlabel={Input size $n$},
+ylabel={Mean time with 90\% CI},
+grid=both,
+legend style={at={(0.5,1.05)},anchor=south,font=\scriptsize},
+]
+\addplot+[only marks,mark=*,mark size=2pt,SubsetOrange,error bars/.cd,y dir=both,y explicit] coordinates {
+(10,0.00000580) +- (0,0.00000034)
+(50,0.00001876) +- (0,0.00000050)
+(100,0.00003701) +- (0,0.00000104)
+(250,0.00010413) +- (0,0.00000635)
+(500,0.00025951) +- (0,0.00000481)
+(1000,0.00056701) +- (0,0.00001597)
+(2500,0.00156268) +- (0,0.00001688)
+(5000,0.00370226) +- (0,0.00005579)
+(10000,0.00788878) +- (0,0.00021668)
+(25000,0.02180710) +- (0,0.00099749)
+(50000,0.05591063) +- (0,0.00192898)
+(100000,0.16013410) +- (0,0.00369526)
+};
+\addlegendentry{Mean $\pm$ margin of error}
+\end{semilogyaxis}
+\end{tikzpicture}
+\caption{Running time with 90\% confidence intervals. All tested sizes satisfy $b/a<0.1$.}
+\label{fig:runtime_ci_visual}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+\begin{loglogaxis}[
+width=0.85\textwidth,
+height=7cm,
+xlabel={Input size $n$ (log scale)},
+ylabel={Mean time (log scale)},
+grid=both
+]
+\addplot+[mark=o,thick,SubsetPurple] coordinates {
+(10,0.00000580)
+(50,0.00001876)
+(100,0.00003701)
+(250,0.00010413)
+(500,0.00025951)
+(1000,0.00056701)
+(2500,0.00156268)
+(5000,0.00370226)
+(10000,0.00788878)
+(25000,0.02180710)
+(50000,0.05591063)
+(100000,0.16013410)
+};
+\end{loglogaxis}
+\end{tikzpicture}
+\caption{Log-log plot of heuristic running time.}
+\label{fig:heuristic_loglog_runtime}
+\end{figure}
+
+\subsection{Fitted Line and Running Time Expression}
+
+The theoretical time complexity of the heuristic is $\Theta(n\log n)$, so a linear model was fitted using
+
+\[
+x=n\log_2 n
+\]
+
+as the independent variable. The fitted model has the form
+
+\[
+\hat{t}(n)=\alpha n\log_2 n+\beta.
+\]
+
+The fitted coefficients were
+
+\[
+\alpha=0.0000000927,\quad \beta=-0.0025339355.
+\]
+
+The coefficient of determination was
+
+\[
+R^2=0.9833.
+\]
+
+Therefore, the empirical running time expression is
+
+\[
+\hat{t}(n)=0.0000000927\cdot n\log_2 n - 0.0025339355.
+\]
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+width=0.85\textwidth,
+height=7cm,
+xlabel={Input size $n$},
+ylabel={Running time (seconds)},
+legend pos=north west,
+grid=major
+]
+\addplot+[mark=o,thick,SubsetBlue] coordinates {
+(10,0.00000580)
+(50,0.00001876)
+(100,0.00003701)
+(250,0.00010413)
+(500,0.00025951)
+(1000,0.00056701)
+(2500,0.00156268)
+(5000,0.00370226)
+(10000,0.00788878)
+(25000,0.02180710)
+(50000,0.05591063)
+(100000,0.16013410)
+};
+\addlegendentry{Observed mean}
+\addplot+[mark=square,thick,SubsetOrange,dashed] coordinates {
+(10,-0.00253086)
+(50,-0.00250778)
+(100,-0.00247235)
+(250,-0.00234934)
+(500,-0.00211840)
+(1000,-0.00161017)
+(2500,0.00008182)
+(5000,0.00316104)
+(10000,0.00978296)
+(25000,0.03132166)
+(50000,0.06981196)
+(100000,0.15142723)
+};
+\addlegendentry{Fitted $n\log n$ model}
+\end{axis}
+\end{tikzpicture}
+\caption{Observed running time and fitted $n\log n$ model.}
+\label{fig:fitted_runtime}
+\end{figure}
+
+\subsection{Interpretation of Performance Results}
+
+The performance results are consistent with the theoretical analysis. The heuristic algorithm scales well from $n=10$ to $n=100000$. The fitted model has high explanatory power, with $R^2=0.9833$, which supports the claim that the dominant practical behavior is close to $n\log n$. Minor deviations are expected because actual running times are affected by system load, memory allocation, interpreter overhead, and random differences between instances.
+
+\subsection{Brute Force Empirical Growth Study}
+\label{sec:bf_growth}
+
+The performance experiments above intentionally exclude the brute force algorithm from large input sizes because its $\Theta(n\,2^n)$ worst-case cost makes it impractical beyond moderate $n$. However, to verify the exponential nature of brute force in practice and to obtain an empirical growth rate, we conducted a dedicated paired study in which both algorithms were run on the same generated instances for input sizes
+\[
+n \in \{2,3,4,\ldots,25\}.
+\]
+
+For each $n$, 20 independent instances were generated, with element values drawn uniformly from $[1,1000]$ and target ratio $0.5$. Each instance was fed identically to both brute force and the modified greedy heuristic so that the two algorithms are compared on exactly the same inputs. Brute force and the heuristic were each timed on every instance using \texttt{time.perf\_counter()}. The brute force implementation uses an early-exit rule: when a candidate subset exactly matches the target, the search terminates immediately. This is the same implementation used elsewhere in the report.
+
+Table~\ref{tab:bf_growth} reports the observed mean brute force running time, the 90\% confidence interval half-width, and the corresponding heuristic mean time for each $n$. A least-squares fit on the brute force means over the full measured range $n \in [2,25]$ gives
+\[
+\log_2(T_{\mathrm{BF}}) \;=\; 0.9018\,n \;-\; 22.3286, \qquad R^2 = 0.9955,
+\]
+which corresponds to
+\[
+T_{\mathrm{BF}}(n) \;\approx\; 1.90 \times 10^{-7} \cdot 1.868^{\,n}\;\text{s}.
+\]
+
+The fitted base $1.868$ is smaller than the worst-case base $2$ predicted by $\Theta(n\,2^n)$. This is fully consistent with the early-exit rule: many generated instances admit an exact subset sum, so the search terminates before exhausting all $2^n$ masks. As $n$ grows, the running time variance also grows substantially (the half-widths in Table~\ref{tab:bf_growth} become a large fraction of the mean), which is the expected signature of an exponential algorithm whose actual cost depends strongly on when the first exact match is found. Figure~\ref{fig:bf_growth} plots the brute force mean running time together with the fitted exponential model on a log-linear scale, illustrating the close agreement between the observed data and the geometric trend over more than seven orders of magnitude in $T$.
+
+\begin{table}[H]
+\centering
+\caption{Brute force empirical growth: mean running time and 90\% confidence interval half-width per input size, for the paired BF/heuristic study with 20 runs per $n$.}
+\label{tab:bf_growth}
+\begin{tabular}{rrrrr}
+\toprule
+$n$ & Runs & Mean BF time (s) & 90\% CI half-width (s) & Mean heuristic time (s) \\
+\midrule
+2  & 20 & $1.30\times10^{-6}$ & $3.35\times10^{-7}$ & $7.25\times10^{-7}$ \\
+5  & 20 & $4.65\times10^{-6}$ & $2.08\times10^{-7}$ & $7.15\times10^{-7}$ \\
+10 & 20 & $8.99\times10^{-5}$ & $4.23\times10^{-6}$ & $1.23\times10^{-6}$ \\
+13 & 20 & $5.70\times10^{-4}$ & $1.09\times10^{-4}$ & $1.79\times10^{-6}$ \\
+15 & 20 & $1.87\times10^{-3}$ & $5.19\times10^{-4}$ & $2.45\times10^{-6}$ \\
+18 & 20 & $1.17\times10^{-2}$ & $4.33\times10^{-3}$ & $3.08\times10^{-6}$ \\
+20 & 20 & $6.09\times10^{-2}$ & $1.71\times10^{-2}$ & $4.97\times10^{-6}$ \\
+22 & 20 & $1.98\times10^{-1}$ & $9.35\times10^{-2}$ & $5.45\times10^{-6}$ \\
+23 & 20 & $5.44\times10^{-1}$ & $2.14\times10^{-1}$ & $6.56\times10^{-6}$ \\
+25 & 20 & $2.108$              & $0.949$             & $5.93\times10^{-6}$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.88\textwidth]{bf_fitted_loglog.png}
+\caption{Brute force mean running time versus $n$ on a log-scaled $y$ axis, with the fitted exponential model $\log_2(T_{\mathrm{BF}})=0.9018\,n-22.3286$ overlaid ($R^2=0.9955$). The straight-line fit on a logarithmic ordinate confirms the geometric growth predicted by theory.}
+\label{fig:bf_growth}
+\end{figure}
+
+\subsection{Paired Brute Force vs Heuristic Comparison}
+\label{sec:paired_compare}
+
+To make the qualitative contrast between the two algorithms quantitatively visible, we plot the mean running times of brute force and the modified greedy heuristic from the same paired study on a single log-scaled chart. This is the natural companion to the asymptotic-complexity discussion of Section~3: theory predicts that brute force grows like $2^n$ while the heuristic grows like $n\log n$, and the paired plot lets the reader see how those rates diverge in absolute terms on identical inputs.
+
+Figure~\ref{fig:paired_compare} shows the result. The brute force curve climbs by roughly six orders of magnitude as $n$ moves from $2$ to $25$: from a few microseconds at $n=2$ to about $2.1$ seconds at $n=25$. Over the same range, the heuristic mean stays in the single-digit microsecond band, growing only mildly. The two curves are essentially indistinguishable for very small $n$ because both are dominated by Python interpreter and timer overhead, and they fan apart sharply once brute force enters its exponential regime around $n \approx 10$.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.88\textwidth]{mean_time_log.png}
+\caption{Mean running time of brute force and modified greedy heuristic on identical paired instances, log-scaled $y$ axis. Both algorithms remain in the same band for $n \leq 6$ (dominated by overhead), but the curves diverge by approximately five orders of magnitude by $n=25$.}
+\label{fig:paired_compare}
+\end{figure}
+
+At $n=25$, the brute force mean (2.108\,s) is roughly $3.6\times10^{5}$ times the heuristic mean ($5.93\times10^{-6}$\,s) on the same instances. Extrapolating the fitted exponential model from Section~\ref{sec:bf_growth} forward gives projected brute force running times of approximately $4$~seconds at $n=26$, several minutes at $n=30$, and on the order of $10^{6}$~seconds (about $11$~days) at $n=50$. This is precisely the regime in which the heuristic remains in the microsecond-to-millisecond range, which justifies its use as the only algorithm tested at the large input sizes in Section~6.1--6.6.
+
+The paired comparison also provides direct empirical support for the central trade-off of the project: brute force is optimal but its running time is dominated by the exponential branching, while the modified greedy heuristic exchanges a small loss in optimality (quantified in Section~7) for a polynomial running time. The instances used here are the same ones used in the quality study of Section~7, so the brute force times reported in this section are also the times spent computing the reference optima against which the heuristic was scored.
+
+% -----------------------------------------------------
+\section{Experimental Analysis of the Quality}
+
+\subsection{Quality Metrics}
+
+The quality analysis compares the heuristic value $H$ with the optimal value $OPT$ returned by brute force. The main quality metrics are:
+
+\[
+\text{Quality Ratio}=\frac{H}{OPT},
+\]
+
+\[
+\text{Absolute Gap}=OPT-H,
+\]
+
+\[
+\text{Relative Gap}=\frac{OPT-H}{OPT},
+\]
+
+and
+
+\[
+\text{Exact Match Rate}=\frac{\text{Number of cases where }H=OPT}{\text{Total cases}}.
+\]
+
+A ratio of 1 means that the heuristic found the optimal solution.
+
+\subsection{Experimental Setup}
+
+The quality experiment used input sizes
+
+\[
+n\in\{5,8,10,12,14,16,18\}.
+\]
+
+For each input size, 30 random instances were generated. Values were sampled between 1 and 1000, and the target ratio was 0.5. The brute force algorithm computed the optimal solution. The modified greedy heuristic was then compared against this optimum.
+
+\subsection{Summary of Quality Results}
+
+\begin{table}[H]
+\centering
+\caption{Summary of heuristic solution quality compared with brute force.}
+\label{tab:quality_summary}
+\resizebox{\textwidth}{!}{
+\begin{tabular}{rrrrrrr}
+\toprule
+$n$ & Runs & Mean ratio & Min ratio & Mean rel. gap & Max rel. gap & Exact match rate \\
+\midrule
+5 & 30 & 0.9761 & 0.8307 & 0.0239 & 0.1693 & 0.6667 \\
+8 & 30 & 0.9740 & 0.9032 & 0.0260 & 0.0968 & 0.2000 \\
+10 & 30 & 0.9762 & 0.9137 & 0.0238 & 0.0863 & 0.0000 \\
+12 & 30 & 0.9892 & 0.9692 & 0.0108 & 0.0308 & 0.0333 \\
+14 & 30 & 0.9916 & 0.9658 & 0.0084 & 0.0342 & 0.0333 \\
+16 & 30 & 0.9926 & 0.9727 & 0.0074 & 0.0273 & 0.0333 \\
+18 & 30 & 0.9942 & 0.9782 & 0.0058 & 0.0218 & 0.0000 \\
+\bottomrule
+\end{tabular}
+}
+\end{table}
+
+Across all quality experiments, the overall mean quality ratio was 0.9848. The overall exact match rate was 0.1381. This shows that the heuristic usually returned a value very close to optimal, even though it did not always return the exact optimum.
+
+\subsection{Failed Cases of the Heuristic}
+
+A failed case is a case where the heuristic returns a feasible but non-optimal solution. Table~\ref{tab:failed_cases} lists the largest observed relative gaps.
+
+\begin{table}[H]
+\centering
+\caption{Example failed cases of the modified greedy heuristic.}
+\label{tab:failed_cases}
+\resizebox{\textwidth}{!}{
+\begin{tabular}{rrrrrrp{0.42\textwidth}}
+\toprule
+$n$ & Target & OPT & Heuristic & Abs. gap & Ratio & Input list \\
+\midrule
+5 & 910 & 886 & 736 & 150 & 0.8307 & $[508, 351, 27, 709, 226]$ \\
+5 & 1498 & 1457 & 1267 & 190 & 0.8696 & $[933, 334, 607, 306, 817]$ \\
+5 & 1222 & 1184 & 1032 & 152 & 0.8716 & $[322, 939, 421, 670, 93]$ \\
+8 & 2032 & 2024 & 1828 & 196 & 0.9032 & $[58, 60, 599, 414, 537, 971, 686, 739]$ \\
+10 & 3246 & 3246 & 2966 & 280 & 0.9137 & $[830, 702, 97, 850, 713, 806, 475, 68, 957, 994]$ \\
+\bottomrule
+\end{tabular}
+}
+\end{table}
+
+The most important reason for these failed cases is that the greedy algorithm does not backtrack. Once it selects a large element, it does not reconsider this decision even if a combination of smaller elements would be better.
+
+For example, consider
+
+\[
+S=[8,7,6,5],\quad T=12.
+\]
+
+The greedy algorithm selects 8 first and then cannot add 7, 6, or 5. It returns 8. However, the optimal solution is $7+5=12$. This is a quality limitation, not a feasibility error.
+
+\subsection{Visualization of Quality Results}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+width=0.85\textwidth,
+height=7cm,
+xlabel={Input size $n$},
+ylabel={Mean quality ratio},
+ymin=0.9,ymax=1.01,
+grid=major
+]
+\addplot+[mark=o] coordinates {
+(5,0.976093)
+(8,0.973957)
+(10,0.976212)
+(12,0.989188)
+(14,0.991605)
+(16,0.992562)
+(18,0.994182)
+};
+\end{axis}
+\end{tikzpicture}
+\caption{Mean quality ratio by input size.}
+\label{fig:quality_ratio}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+width=0.85\textwidth,
+height=7cm,
+xlabel={Input size $n$},
+ylabel={Exact match rate},
+ymin=0,ymax=1,
+grid=major
+]
+\addplot+[mark=o] coordinates {
+(5,0.666667)
+(8,0.200000)
+(10,0.000000)
+(12,0.033333)
+(14,0.033333)
+(16,0.033333)
+(18,0.000000)
+};
+\end{axis}
+\end{tikzpicture}
+\caption{Exact match rate by input size.}
+\label{fig:exact_match}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+width=0.85\textwidth,
+height=7cm,
+xlabel={Input size $n$},
+ylabel={Mean relative gap},
+ymin=0,
+grid=major
+]
+\addplot+[mark=o] coordinates {
+(5,0.023907)
+(8,0.026043)
+(10,0.023788)
+(12,0.010812)
+(14,0.008395)
+(16,0.007438)
+(18,0.005818)
+};
+\end{axis}
+\end{tikzpicture}
+\caption{Mean relative gap by input size.}
+\label{fig:relative_gap}
+\end{figure}
+
+\subsection{Interpretation of Quality Results}
+
+The quality results show that the modified greedy heuristic often produces solutions close to optimal. The mean quality ratio was high for every tested input size. However, the exact match rate was not always high. This means that the heuristic frequently misses the exact optimum by a small amount.
+
+This behavior is expected. The heuristic is designed for speed and feasibility, not exact optimality. Its theoretical $\frac{1}{2}$ guarantee is a worst-case bound. In the random experiments, the observed quality was much better than this theoretical lower bound.
+
+% -----------------------------------------------------
+\section{Experimental Analysis of the Correctness of the Implementation}
+
+\subsection{Testing Strategy}
+
+Functional testing was used to check whether the implementation behaves correctly. This is different from theoretical correctness. Even if an algorithm is theoretically correct, an implementation may still contain coding errors.
+
+The testing strategy included:
+
+\begin{itemize}
+    \item black-box testing with manually designed cases,
+    \item boundary testing,
+    \item duplicate-value testing,
+    \item validation testing,
+    \item randomized functional testing,
+    \item cross-checking the heuristic against brute force for small instances.
+\end{itemize}
+
+\subsection{Functional Test Cases}
+
+\begin{table}[H]
+\centering
+\caption{Functional testing results.}
+\label{tab:functional_tests}
+\resizebox{\textwidth}{!}{
+\begin{tabular}{rlp{0.20\textwidth}rrrrlll}
+\toprule
+Test & Case & $S$ & $T$ & Expected OPT & BF sum & H sum & BF valid & H valid & Status \\
+\midrule
+1 & Standard exact case & $[3, 5, 7, 10]$ & 15 & 15 & 15 & 15 & True & True & PASS \\
+2 & No exact match, best feasible sum & $[4, 6, 9]$ & 11 & 10 & 10 & 9 & True & True & PASS \\
+3 & Zero target & $[5, 8, 12]$ & 0 & 0 & 0 & 0 & True & True & PASS \\
+4 & All elements larger than target & $[12, 15, 20]$ & 10 & 0 & 0 & 0 & True & True & PASS \\
+5 & Duplicate values & $[2, 2, 3, 7]$ & 4 & 4 & 4 & 3 & True & True & PASS \\
+6 & Known greedy failure case & $[8, 7, 6, 5]$ & 12 & 12 & 12 & 8 & True & True & PASS \\
+7 & Empty input & $[]$ & 10 & 0 & 0 & 0 & True & True & PASS \\
+8 & Single element exact & $[10]$ & 10 & 10 & 10 & 10 & True & True & PASS \\
+9 & Single element too large & $[10]$ & 5 & 0 & 0 & 0 & True & True & PASS \\
+10 & Target larger than total sum & $[1, 2, 3, 4, 5]$ & 100 & 15 & 15 & 15 & True & True & PASS \\
+\bottomrule
+\end{tabular}
+}
+\end{table}
+
+All predefined functional tests passed. The brute force algorithm returned the expected optimal value in every case, and the heuristic returned a valid feasible subset in every case.
+
+\subsection{Randomized Functional Testing}
+
+In addition to the 10 predefined tests, 100 randomized functional tests were performed. For each test, both algorithms were executed on the same random input. The validation function checked whether both returned subsets were valid and whether the brute force value was at least as large as the heuristic value.
+
+\begin{table}[H]
+\centering
+\caption{Summary of randomized functional testing.}
+\label{tab:randomized_functional}
+\begin{tabular}{rrrr}
+\toprule
+Number of tests & Passed & Failed & Success rate \\
+\midrule
+100 & 100 & 0 & 1.0000 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Interpretation of Functional Testing}
+
+The functional testing results support the correctness of the implementation. The brute force implementation passed all tests requiring exact optimal values. The heuristic passed all tests requiring feasibility. The known greedy failure case confirms that a heuristic can be functionally correct even when it is not optimal.
+
+% -----------------------------------------------------
+\section{Discussion}
+
+\subsection{Summary of Theoretical Results}
+
+The theoretical analysis showed that brute force has time complexity $\Theta(n2^n)$ and is exact. The modified greedy heuristic has time complexity $\Theta(n\log n)$ and is a $\frac{1}{2}$-approximation algorithm. Both algorithms use $\Theta(n)$ auxiliary space.
+
+\subsection{Summary of Experimental Performance Results}
+
+The performance experiments confirmed that the heuristic scales efficiently. The input size increased up to $n=100000$, and all 12 tested input sizes had confidence intervals satisfying $b/a<0.1$. The fitted $n\log n$ model achieved $R^2=0.9833$, supporting consistency between theoretical and practical behavior. The complementary brute force empirical growth study (Section~\ref{sec:bf_growth}) returned a fitted exponential rate of approximately $1.868^{\,n}$ with $R^2=0.9955$, confirming the $\Theta(n\,2^n)$ theoretical analysis; the slight reduction below the worst-case base of $2$ is attributable to the early-exit rule that terminates enumeration when an exact subset sum is found.
+
+\subsection{Summary of Quality Results}
+
+The quality experiments showed that the modified greedy heuristic returned feasible solutions close to optimal. The overall mean quality ratio was 0.9848. The exact match rate was 0.1381. Therefore, the heuristic often missed the exact optimum, but usually by a small relative amount.
+
+\subsection{Functional Testing Results}
+
+All 10 predefined functional tests passed. All 100 randomized functional tests also passed. No implementation error was observed. Cases where the heuristic was suboptimal were expected and do not indicate a coding error.
+
+\subsection{Defects and Limitations}
+
+The main limitation of brute force is exponential running time. It cannot be applied to large input sizes.
+
+The main limitation of the modified greedy heuristic is that it does not backtrack. It may select a large item early and miss a better combination of smaller items. The heuristic's quality can also depend on the distribution of input values.
+
+Another limitation of this project is that the performance measurements depend on the machine and Python environment. However, confidence intervals were used to reduce uncertainty and evaluate measurement reliability.
+
+\subsection{Consistency Between Theoretical and Experimental Results}
+
+The results are consistent with theory. Brute force was useful only for small instances. The heuristic scaled to large instances. The fitted empirical model matched the expected $n\log n$ trend. The quality results also matched the theoretical analysis: the heuristic always returned feasible subsets but did not always return optimal subsets. The paired comparison study (Section~\ref{sec:paired_compare}) makes the asymptotic gap directly visible: at $n=25$ the heuristic is roughly five orders of magnitude faster than brute force on identical inputs, in line with the predicted $2^n$ vs.\ $n\log n$ separation.
+
+\subsection{Possible Improvements}
+
+Future work could improve the heuristic by adding local search. For example, after constructing a greedy subset, the algorithm could try to replace one selected item with two or more unselected items.
+
+Another improvement would be to implement dynamic programming. Dynamic programming can solve Subset Sum exactly in pseudo-polynomial time depending on the target value. A fully polynomial-time approximation scheme could also be considered, although it would make the implementation and analysis more complex.
+
+\subsection{Final Conclusion}
+
+This project demonstrates the trade-off between exact and heuristic algorithms for the Subset Sum problem. Brute force is simple and exact, but it is not scalable. The modified greedy heuristic is fast and scalable, but it may return suboptimal solutions. Therefore, brute force is suitable for small instances where optimality is essential, while the modified greedy heuristic is suitable for large instances where a fast feasible solution is needed.
+
+% -----------------------------------------------------
+
+\appendix
+\section{Appendix A: Representative Raw Data and Submitted Data Files}
+
+The complete raw data files are included in the submitted project package as CSV files. To keep the report readable, this appendix gives representative raw rows instead of printing hundreds of rows inside the PDF. This avoids an unnecessarily long table while preserving reproducibility through the accompanying data files.
+
+The submitted data files are:
+\begin{itemize}
+    \item \texttt{performance\_raw\_group\_147.csv}
+    \item \texttt{performance\_summary\_group\_147.csv}
+    \item \texttt{quality\_raw\_group\_147.csv}
+    \item \texttt{quality\_summary\_group\_147.csv}
+    \item \texttt{functional\_tests\_group\_147.csv}
+    \item \texttt{randomized\_functional\_tests\_group\_147.csv}
+    \item \texttt{initial\_tests\_group\_147.csv}
+    \item \texttt{benchmark\_data\_group\_147.csv} (paired brute force / heuristic runs for $n \in [2,25]$, used in Sections~6.7 and 6.8)
+\end{itemize}
+
+\begin{table}[H]
+\centering
+\caption{Representative raw performance measurements: first and last run for each input size.}
+\label{tab:representative_raw_performance}
+\begin{tabular}{rrrr}
+\toprule
+$n$ & Run & Inner repetitions & Time (s) \\
+\midrule
+10 & 1 & 500 & 0.00000505 \\
+10 & 30 & 500 & 0.00000472 \\
+50 & 1 & 500 & 0.00001707 \\
+50 & 30 & 500 & 0.00001932 \\
+100 & 1 & 200 & 0.00003637 \\
+100 & 30 & 200 & 0.00003526 \\
+250 & 1 & 200 & 0.00009294 \\
+250 & 30 & 200 & 0.00011851 \\
+500 & 1 & 50 & 0.00029910 \\
+500 & 30 & 50 & 0.00026278 \\
+1000 & 1 & 50 & 0.00054731 \\
+1000 & 30 & 50 & 0.00057347 \\
+2500 & 1 & 10 & 0.00161641 \\
+2500 & 30 & 10 & 0.00161811 \\
+5000 & 1 & 10 & 0.00346688 \\
+5000 & 30 & 10 & 0.00413240 \\
+10000 & 1 & 5 & 0.00745502 \\
+10000 & 30 & 5 & 0.00863647 \\
+25000 & 1 & 2 & 0.02697568 \\
+25000 & 30 & 2 & 0.01850316 \\
+50000 & 1 & 2 & 0.04842952 \\
+50000 & 30 & 2 & 0.05000207 \\
+100000 & 1 & 1 & 0.14452454 \\
+100000 & 30 & 1 & 0.16577448 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[H]
+\centering
+\caption{Representative raw quality measurements: one worst-gap and one best-gap row for each input size.}
+\label{tab:representative_raw_quality}
+\resizebox{\textwidth}{!}{
+\begin{tabular}{rrrrrrr}
+\toprule
+$n$ & Run & Target & OPT & Heuristic & Ratio & Relative gap \\
+\midrule
+5 & 15 & 910 & 886 & 736 & 0.8307 & 0.1693 \\
+5 & 2 & 709 & 689 & 689 & 1.0000 & 0.0000 \\
+8 & 23 & 2032 & 2024 & 1828 & 0.9032 & 0.0968 \\
+8 & 1 & 1952 & 1938 & 1938 & 1.0000 & 0.0000 \\
+10 & 29 & 3246 & 3246 & 2966 & 0.9137 & 0.0863 \\
+10 & 23 & 1907 & 1905 & 1903 & 0.9990 & 0.0010 \\
+12 & 29 & 2725 & 2725 & 2641 & 0.9692 & 0.0308 \\
+12 & 28 & 2354 & 2354 & 2354 & 1.0000 & 0.0000 \\
+14 & 13 & 3886 & 3886 & 3753 & 0.9658 & 0.0342 \\
+14 & 14 & 3888 & 3887 & 3887 & 1.0000 & 0.0000 \\
+16 & 27 & 5534 & 5534 & 5383 & 0.9727 & 0.0273 \\
+16 & 19 & 4271 & 4271 & 4271 & 1.0000 & 0.0000 \\
+18 & 28 & 5328 & 5328 & 5212 & 0.9782 & 0.0218 \\
+18 & 10 & 3371 & 3371 & 3370 & 0.9997 & 0.0003 \\
+\bottomrule
+\end{tabular}
+}
+\end{table}
+
+\section{Appendix B: Visual Summary of Main Findings}
+
+Figure~\ref{fig:appendix_dashboard} summarizes the main interpretation of the experiments. The exact algorithm is reliable but exponential; the heuristic algorithm is scalable and experimentally close to the optimum, but it may fail on inputs where a combination of smaller elements is better than the early greedy choice.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+node distance=0.9cm,
+card/.style={rectangle,draw,rounded corners,align=center,minimum width=3.8cm,minimum height=1.55cm,thick,font=\small},
+arrow/.style={-{Latex[length=2mm]},thick,draw=SubsetBlue}
+]
+\node[card,draw=SubsetGreen,fill=SoftGreen] (a) {Brute Force\\Optimal\\$\Theta(n2^n)$};
+\node[card,draw=SubsetBlue,fill=SoftBlue,right=0.7cm of a] (b) {Modified Greedy\\Feasible\\$\Theta(n\log n)$};
+\node[card,draw=SubsetOrange,fill=SoftOrange,right=0.7cm of b] (c) {Experiments\\All CI ratios\\below 0.1};
+\node[card,draw=SubsetPurple,fill=SoftPurple,below=0.9cm of b] (d) {Quality\\Mean ratio\\0.9848};
+\node[card,draw=SubsetRed,fill=SoftRed,below=0.9cm of c] (e) {Limitation\\No backtracking\\can be suboptimal};
+\draw[arrow] (a) -- (b);
+\draw[arrow] (b) -- (c);
+\draw[arrow] (b) -- (d);
+\draw[arrow] (d) -- (e);
+\end{tikzpicture}
+\caption{Visual dashboard of the main theoretical and experimental conclusions.}
+\label{fig:appendix_dashboard}
+\end{figure}
+
+\section{Appendix C: Complete Experiment Reproducibility Notes}
+
+All experiments were run with fixed seeds based on the group number 147. The random instance generator is deterministic when the same seed is supplied. This means that the reported instances, timings, and quality results can be regenerated from the submitted Python code and CSV files. The report prints summary tables and representative rows, while the CSV files contain the complete raw records. This organization keeps the PDF readable and keeps the full data available for inspection.
+
+The performance experiment used 30 independent runs for every input size. For very small input sizes, inner repetitions were used to reduce timer noise. For larger input sizes, fewer inner repetitions were necessary because the algorithm's running time was already measurable. The confidence interval calculations were then performed on the 30 measured run values for each input size.
+
+The quality experiment used input sizes from $n=5$ to $n=18$. These sizes were chosen because the brute force algorithm had to compute the exact optimum for every generated instance. This exact result was then used as the reference value for the heuristic quality ratio.
+
+\clearpage
+\addcontentsline{toc}{section}{References}
+\begin{thebibliography}{9}
+
+\bibitem{karp1972}
+Karp, R. M. (1972).
+\textit{Reducibility among combinatorial problems}.
+In R. E. Miller and J. W. Thatcher (Eds.), Complexity of Computer Computations, 85--103.
+
+\bibitem{gareyjohnson1979}
+Garey, M. R., \& Johnson, D. S. (1979).
+\textit{Computers and Intractability: A Guide to the Theory of NP-Completeness}.
+W. H. Freeman.
+
+\bibitem{kellerer2004}
+Kellerer, H., Pferschy, U., \& Pisinger, D. (2004).
+\textit{Knapsack Problems}.
+Springer.
+
+\bibitem{ibarrakim1975}
+Ibarra, O. H., \& Kim, C. E. (1975).
+Fast approximation algorithms for the knapsack and sum of subset problems.
+\textit{Journal of the ACM, 22}(4), 463--468.
+
+\bibitem{cormen2022}
+Cormen, T. H., Leiserson, C. E., Rivest, R. L., \& Stein, C. (2022).
+\textit{Introduction to Algorithms} (4th ed.).
+MIT Press.
+
+\end{thebibliography}
+
+\end{document}

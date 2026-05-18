@@ -1,0 +1,11 @@
+test_id,case,S,T,expected_opt,brute_sum,greedy_sum,brute_valid,greedy_valid,status
+1,Standard exact case,"[3, 5, 7, 10]",15,15,15,15,True,True,PASS
+2,"No exact match, best feasible sum","[4, 6, 9]",11,10,10,9,True,True,PASS
+3,Zero target,"[5, 8, 12]",0,0,0,0,True,True,PASS
+4,All elements larger than target,"[12, 15, 20]",10,0,0,0,True,True,PASS
+5,Duplicate values,"[2, 2, 3, 7]",4,4,4,3,True,True,PASS
+6,Known greedy failure case,"[8, 7, 6, 5]",12,12,12,8,True,True,PASS
+7,Empty input,[],10,0,0,0,True,True,PASS
+8,Single element exact,[10],10,10,10,10,True,True,PASS
+9,Single element too large,[10],5,0,0,0,True,True,PASS
+10,Target larger than total sum,"[1, 2, 3, 4, 5]",100,15,15,15,True,True,PASS
